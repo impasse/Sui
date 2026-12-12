@@ -39,7 +39,6 @@ val gitCommitId = extra["gitCommitId"] as String
 val moduleName = extra["moduleName"] as String
 val moduleAuthor = extra["moduleAuthor"] as String
 val moduleDescription = extra["moduleDescription"] as String
-val moduleUpdateJson = extra["moduleUpdateJson"] as String
 val uiProject = project(":ui")
 val outDir = rootProject.file("out")
 val magiskTemplateDir = rootProject.file("template/module")
@@ -47,8 +46,7 @@ val modulePropValues = mapOf(
     "id" to moduleId,
     "name" to moduleName,
     "author" to moduleAuthor,
-    "description" to moduleDescription,
-    "updateJson" to moduleUpdateJson
+    "description" to moduleDescription
 )
 
 fun String.capitalized(): String = replaceFirstChar { char ->

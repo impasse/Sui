@@ -56,8 +56,7 @@ val moduleName = "Zygisk - Sui"
 val moduleAuthor = "Sui Contributors"
 val moduleDescription = "Fork by XiaoTong.\\nModern superuser interface implementation. This module requires Magisk 24.0+ and Zygisk enabled. DO NOT add SystemUI and Settings to DenyList."
 val moduleVersionMinor = 5
-val moduleVersionPatch = "4.3"
-val moduleUpdateJson = "https://xiaotong6666.github.io/Sui/sui_zygisk.json"
+val moduleVersionPatch = "5.4.3"
 val moduleLocaleFilters = "en,zh,zh-rCN,zh-rTW"
 
 extra["gitCommitId"] = gitCommitId
@@ -71,5 +70,4 @@ extra["moduleVersionMinor"] = moduleVersionMinor
 extra["moduleVersionPatch"] = moduleVersionPatch
 extra["moduleVersion"] = "v${apiVersionMajor}.${moduleVersionMinor}.${moduleVersionPatch}"
 extra["moduleVersionCode"] = gitCommitCount
-extra["moduleUpdateJson"] = moduleUpdateJson
 extra["moduleLocaleFilters"] = moduleLocaleFilters

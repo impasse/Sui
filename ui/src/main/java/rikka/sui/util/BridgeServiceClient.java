@@ -152,45 +152,24 @@ public class BridgeServiceClient {
     };
 
     private static IBinder requestBinderFromBridge() {
-
-        Log.d(TAG, "Attempting to request binder from bridge...");
-
         for (int i = 0; i < RETRY_MAX; i++) {
             IBinder activityBinder = ServiceManager.getService(BridgeConstants.SERVICE_NAME);
 
-            if (activityBinder == null) {
-                Log.e(
-                        TAG,
-                        "CRITICAL FAILURE: ServiceManager.getService(\"activity\") returned null! Retry count: "
-                                + (i + 1));
-            } else {
-                Log.d(TAG, "'activity' service binder obtained. Preparing custom transact...");
-
+            if (activityBinder != null) {
                 Parcel data = Parcel.obtain();
                 Parcel reply = Parcel.obtain();
                 try {
                     data.writeInterfaceToken(BridgeConstants.SERVICE_DESCRIPTOR);
                     data.writeInt(BridgeConstants.ACTION_GET_BINDER);
-
-                    Log.d(TAG, "Executing binder.transact with custom code...");
                     activityBinder.transact(BridgeConstants.TRANSACTION_CODE, data, reply, 0);
-                    Log.d(TAG, "Transact call has returned. Reading reply...");
-
                     reply.readException();
-                    Log.d(TAG, "readException() completed without throwing an exception.");
 
                     IBinder received = reply.readStrongBinder();
                     if (received != null) {
-                        Log.i(TAG, "SUCCESS! Received a non-null binder from the bridge.");
                         return received;
-                    } else {
-                        Log.w(
-                                TAG,
-                                "FAILURE: Transact was successful, but the returned binder is NULL. The bridge likely rejected the request (or not ready). Retry count: "
-                                        + (i + 1));
                     }
                 } catch (Throwable e) {
-                    Log.e(TAG, "FATAL FAILURE: An exception was thrown during the transact/reply process.", e);
+                    e.printStackTrace();
                 } finally {
                     data.recycle();
                     reply.recycle();
@@ -205,7 +184,6 @@ public class BridgeServiceClient {
             }
         }
 
-        Log.e(TAG, "requestBinderFromBridge is returning NULL after all retries.");
         return null;
     }
 
