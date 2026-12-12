@@ -128,6 +128,22 @@ jobs:
             echo '```'
           } > release-note.md
 
+      - name: Generate module update metadata
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_ZIP_NAME: ${{ inputs.release_zip_name }}
+        run: |
+          set -euo pipefail
+          BASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
+          jq -n --arg version "$VERSION_NAME" \
+            --argjson versionCode "$VERSION_CODE" \
+            --arg zipUrl "${BASE_URL}/${RELEASE_ZIP_NAME}" \
+            --arg changelog "${BASE_URL}/changelog.md" \
+            '{version: $version, versionCode: $versionCode, zipUrl: $zipUrl, changelog: $changelog}' > update.json
+          cp release-note.md changelog.md
+
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
@@ -141,5 +157,7 @@ jobs:
           files: |
             dist/zips/Sui-*-release.zip
             dist/zips/Sui-*-debug.zip
+            update.json
+            changelog.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
