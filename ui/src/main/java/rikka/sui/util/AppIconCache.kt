@@ -23,6 +23,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
 import android.widget.ImageView
 import androidx.collection.LruCache
@@ -35,6 +36,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.appiconloader.AppIconLoader
+import rikka.sui.BuildConfig
 import rikka.sui.util.Log
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
@@ -88,9 +90,36 @@ object AppIconCache : CoroutineScope {
         lruCache.remove("$packageName:$userId:$size")
     }
 
+    private fun describeBitmap(bitmap: Bitmap): String {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        var visiblePixels = 0
+        var minAlpha = 255
+        var maxAlpha = 0
+        for (pixel in pixels) {
+            val alpha = pixel ushr 24
+            if (alpha != 0) visiblePixels++
+            if (alpha < minAlpha) minAlpha = alpha
+            if (alpha > maxAlpha) maxAlpha = alpha
+        }
+        return "${bitmap.width}x${bitmap.height} ${bitmap.config} " +
+            "density=${bitmap.density} alpha=$minAlpha..$maxAlpha visible=$visiblePixels/${pixels.size}"
+    }
+
+    private fun loadIconBitmapDirect(context: Context, info: ApplicationInfo, size: Int): Bitmap {
+        val drawable = info.loadUnbadgedIcon(context.packageManager)
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(Canvas(bitmap))
+        }
+    }
+
     private fun loadIconBitmap(context: Context, info: ApplicationInfo, userId: Int, size: Int): Bitmap {
         val cachedBitmap = get(info.packageName, userId, size)
         if (cachedBitmap != null) {
+            if (BuildConfig.DEBUG) {
+                Log.i("AppIconCache", "cache-hit user=$userId package=${info.packageName} bitmap=${describeBitmap(cachedBitmap)}")
+            }
             return cachedBitmap
         }
 
@@ -115,8 +144,29 @@ object AppIconCache : CoroutineScope {
                 appIconLoaders.putIfAbsent(size, newLoader)
             }
         }
-        val bitmap = loader.loadIcon(info, false)
+        val bitmap = try {
+            loader.loadIcon(info, false)
+        } catch (e: android.content.res.Resources.NotFoundException) {
+            if (BuildConfig.DEBUG) {
+                Log.w(
+                    "AppIconCache",
+                    "AppIconLoader resource lookup failed for $userId:${info.packageName}; " +
+                        "drawing the PackageManager icon directly",
+                    e,
+                )
+            }
+            loadIconBitmapDirect(context, info, size)
+        }
 
+        if (BuildConfig.DEBUG) {
+            Log.i(
+                "AppIconCache",
+                "loaded user=$userId package=${info.packageName} bitmap=${describeBitmap(bitmap)} " +
+                    "context=${context.packageName}/${context.javaClass.name} " +
+                    "resources=${context.resources.javaClass.name} densityDpi=${context.resources.displayMetrics.densityDpi} " +
+                    "infoIcon=${info.icon} sourceDir=${info.sourceDir}",
+            )
+        }
         put(info.packageName, userId, size, bitmap)
         return bitmap
     }
@@ -131,6 +181,13 @@ object AppIconCache : CoroutineScope {
     ): Job? {
         val cachedBitmap = get(info.packageName, userId, size)
         if (cachedBitmap != null) {
+            if (BuildConfig.DEBUG) {
+                Log.i(
+                    "AppIconCache",
+                    "bind-cache user=$userId package=${info.packageName} bitmap=${describeBitmap(cachedBitmap)} " +
+                        "view=${view.width}x${view.height}",
+                )
+            }
             view.setImageBitmap(cachedBitmap)
             return null
         }
@@ -152,6 +209,13 @@ object AppIconCache : CoroutineScope {
 
             if (bitmap != null) {
                 view.setImageBitmap(bitmap)
+                if (BuildConfig.DEBUG) {
+                    Log.i(
+                        "AppIconCache",
+                        "bound user=$userId package=${info.packageName} drawable=${view.drawable?.javaClass?.name} " +
+                            "view=${view.width}x${view.height} bitmap=${bitmap.width}x${bitmap.height}",
+                    )
+                }
             } else {
                 view.setImageBitmap(null)
             }

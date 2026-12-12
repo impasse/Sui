@@ -70,6 +70,8 @@ public class SettingsInstrumentation extends Instrumentation {
     private final Class<?> suiActivityClass;
     private final Constructor<?> suiActivityConstructor;
     private final SuiApk suiApk;
+    private final Resources hostResources;
+    private HostFallbackResources resources;
 
     public SettingsInstrumentation(Instrumentation original, SuiApk suiApk) {
         this.original = original;
@@ -79,6 +81,8 @@ public class SettingsInstrumentation extends Instrumentation {
         suiActivityClass = suiApk.getSuiActivityClass();
         suiActivityConstructor = suiApk.getSuiActivityConstructor();
         this.suiApk = suiApk;
+        hostResources = application.getResources();
+        resources = new HostFallbackResources(suiApk.getResources(), hostResources);
 
         application.registerComponentCallbacks(new ComponentCallbacks2() {
 
@@ -86,6 +90,7 @@ public class SettingsInstrumentation extends Instrumentation {
             public void onConfigurationChanged(@NonNull Configuration newConfig) {
                 try {
                     suiApk.updateConfiguration(newConfig);
+                    ((HostFallbackResources) getResources()).updateConfigurationFromSui(newConfig);
                 } catch (Exception e) {
                     LOGGER.e(e, "Failed to update configuration");
                 }
@@ -100,8 +105,38 @@ public class SettingsInstrumentation extends Instrumentation {
         });
     }
 
-    public Resources getResources() {
-        return suiApk.getResources();
+    public synchronized Resources getResources() {
+        Resources currentSuiResources = suiApk.getResources();
+        if (resources == null || resources.suiResources != currentSuiResources) {
+            resources = new HostFallbackResources(currentSuiResources, hostResources);
+        }
+        return resources;
+    }
+
+    private static final class HostFallbackResources extends Resources {
+        private final Resources suiResources;
+        private final Resources hostResources;
+
+        @SuppressWarnings("deprecation")
+        HostFallbackResources(Resources suiResources, Resources hostResources) {
+            super(suiResources.getAssets(), suiResources.getDisplayMetrics(), suiResources.getConfiguration());
+            this.suiResources = suiResources;
+            this.hostResources = hostResources;
+        }
+
+        @Override
+        public boolean getBoolean(int id) throws NotFoundException {
+            try {
+                return suiResources.getBoolean(id);
+            } catch (NotFoundException e) {
+                return hostResources.getBoolean(id);
+            }
+        }
+
+        @SuppressWarnings("deprecation")
+        void updateConfigurationFromSui(Configuration configuration) {
+            super.updateConfiguration(configuration, suiResources.getDisplayMetrics());
+        }
     }
 
     private void reportShortcutUsedIfAvailable() {
@@ -146,7 +181,7 @@ public class SettingsInstrumentation extends Instrumentation {
                             component = new ComponentName(application.getPackageName(), className);
                         }
                         return (Activity)
-                                suiActivityConstructor.newInstance(application, suiApk.getResources(), component);
+                                suiActivityConstructor.newInstance(application, getResources(), component);
                     } catch (InvocationTargetException e) {
                         LOGGER.e(e, "Cannot create activity");
                     }
@@ -398,7 +433,7 @@ public class SettingsInstrumentation extends Instrumentation {
                                 component = new ComponentName(info.packageName, info.name);
                             }
                             return (Activity)
-                                    suiActivityConstructor.newInstance(application, suiApk.getResources(), component);
+                                    suiActivityConstructor.newInstance(application, resources, component);
                         } catch (InvocationTargetException e) {
                             LOGGER.e(e, "Cannot create activity from 10 args");
                         }
